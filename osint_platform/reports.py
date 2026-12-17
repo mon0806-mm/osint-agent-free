@@ -45,4 +45,4 @@ def build_markdown(cid):
               "- Confidence labels are analyst judgements, not statistical probabilities.",
               "- Verify source context, authenticity, date and relevance before relying on a claim.",
               "- No attribution should be made solely from shared hosting, analytics IDs, wording or domain proximity."]
-    return "\\n".join(lines)
+  return "\n".join(lines)
