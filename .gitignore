@@ -1,9 +1,6 @@
-__pycache__/
-*.egg-info/
-.pytest_cache/
 .venv/
-venv/
-.env
-logs/
-reports/
-evals/results.json
+__pycache__/
+*.pyc
+.data/
+.streamlit/
+.DS_Store
