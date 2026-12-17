@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osint-agent-free"
+version = "0.1.0"
+description = "Free OSINT agent that runs on a local model via Ollama"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["requests>=2.31", "beautifulsoup4>=4.12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+osint-free = "osint_free.agent:main"
+
+[tool.setuptools]
+packages = ["osint_free"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
