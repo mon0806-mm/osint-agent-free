@@ -1,58 +1,83 @@
-# OSINT Agent Free
+# OSINT Agent — Free Intelligence Workbench (v2.0)
 
-A free, local OSINT agent for disinformation research. It runs entirely on your own computer with a local model through [Ollama](https://ollama.com): **no API key, no cloud, no cost.**
+A local-first, open-source OSINT case-management and collection workbench. Built as a practical next step for the original `osint-agent-free` project.
 
-Give it a task in plain language. It looks up public sources with tools, records each claim in an **evidence ledger** (source URL, confidence, reasoning) and writes a Markdown report. See [`examples/example-report.md`](examples/example-report.md) for a real run.
+## What is included
 
-This is the free sibling of the Claude-powered `osint-agent`. It shares the same tool layer but has its own agent loop and no paid dependencies.
+- Case management with objectives, scope, status and local SQLite storage.
+- Public webpage collection with bounded responses, manual redirect validation, timestamps and SHA-256 content hashes.
+- Domain RDAP lookup through the public RDAP bootstrap service.
+- Certificate Transparency hostname discovery through crt.sh.
+- Internet Archive CDX snapshot lookup.
+- Text similarity comparison for collected webpages.
+- Evidence ledger with source URLs, excerpts, timestamps, hashes and analyst verification states.
+- Analyst-authored findings linked to evidence IDs.
+- Markdown case reports and JSON evidence/audit exports.
+- Local audit trail for key actions.
 
-## Tools
+## Free stack
 
-| Tool | Source | Purpose |
-|---|---|---|
-| `fetch_page` | Target site | Title, meta tags, text excerpt, outbound links |
-| `wayback_lookup` | Internet Archive | Page history, deleted content |
-| `domain_rdap` | RDAP | Registrar, creation/expiry dates, nameservers |
-| `cert_transparency` | crt.sh | Related hostnames from public certificates (retries once) |
-| `compare_pages` | Two target pages | Copied or coordinated text |
-| `extract_indicators` | Target site | Analytics/ad IDs, social links, on-page contact emails |
-| `record_finding` | Internal | Evidence ledger entry |
+Python, Streamlit, SQLite, Requests, BeautifulSoup, RDAP, crt.sh and Internet Archive. No API keys or paid services are required. Network-based collection requires an internet connection. The interface and case database run locally.
 
-## Safeguards
+## Windows quick start
 
-- Public http(s) addresses only; redirects re-validated; response size capped (SSRF guard).
-- Hard step cap and a JSONL audit log of every tool call and output.
-- **Citation check:** a finding is flagged in the report if its source host was never actually retrieved, which catches invented sources.
-- **Ledger nudge:** small models often skip `record_finding`; the agent asks once for the missing findings before accepting the final answer.
-- Observation and inference are kept separate in the prompt; shared IDs are treated as leads, not proof.
+1. Install Python 3.10 or newer.
+2. Extract this ZIP.
+3. Double-click `run_windows.bat`.
+4. Streamlit opens the local workbench in your browser.
 
-## Setup (Windows, Mac, Linux)
+Or run manually:
 
-1. Install Ollama from ollama.com and pull a model that supports tools: `ollama pull llama3.1:8b` (about 5 GB; needs roughly 6 GB of free RAM. On smaller machines try `llama3.2:3b`).
-2. Install: `pip install -e ".[dev]"`
-3. Check the connection: `osint-free --check`
-4. Run: `osint-free "Investigate example.com: what does the page say, who registered the domain, and how old is it?"`
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-Options: `--model`, `--url`, `--max-steps`. Environment: `OSINT_MODEL`, `OSINT_OLLAMA_URL`, `OSINT_MAX_STEPS`. Output goes to `reports/` (Markdown report) and `logs/` (audit log).
+## macOS / Linux
+
+```bash
+chmod +x run_mac_linux.sh
+./run_mac_linux.sh
+```
+
+## Local data
+
+Cases and evidence are stored in `.data/osint_platform.db` in the project directory. Keep backups of this file. Do not put sensitive case material in public repositories.
+
+## Cloud deployment warning
+
+This MVP has no authentication or per-user data separation. If deployed as a shared/public app, users share the same SQLite workspace. Do not enter confidential, personal, client, or operationally sensitive investigation data. Streamlit Community Cloud local files are not a durable database; case records may be lost on restarts or redeployments. Use this deployment as a demonstration until authentication, isolated storage, backups, and production security controls are implemented.
+
+## Security notes — read before operational use
+
+This is a functional MVP, not a certified or production-hardened intelligence system.
+
+- Collection is restricted to HTTP/HTTPS, a short list of ports, public DNS/IP results, bounded response sizes and manually checked redirects.
+- DNS is checked before requests, but this implementation does not pin the validated IP at the transport layer. It should not be exposed as a public URL-fetching service or used against untrusted user-submitted URLs at scale.
+- Public services can rate-limit, change schemas, return incomplete results or become unavailable.
+- The platform does not authenticate source identity, prove ownership, establish coordination, or automatically verify claims.
+- Similarity, shared identifiers, certificate hostnames and registration data are investigative leads, not proof of common control or attribution.
+- No private-account access, credential collection, exploit scanning, stealth, malware, doxxing or personal targeting functionality is included.
+- Human review is mandatory before a finding is treated as intelligence.
+
+## Recommended next hardening steps
+
+1. Add transport-level DNS pinning and isolated outbound collection.
+2. Add source snapshots with immutable object storage and signed manifests.
+3. Add per-source provenance, excerpt offsets and analyst review history.
+4. Add regression tests for redirects, DNS rebinding, malformed responses and hostile HTML.
+5. Add optional local Ollama summarization only after evidence is preserved; model output must remain clearly labelled as AI-generated.
+6. Add authentication and role-based access before any multi-user deployment.
 
 ## Tests
 
-`pytest -q` runs offline with a scripted fake model, so Ollama is not needed.
-
-## Lessons from testing on a laptop CPU
-
-- A run takes several minutes without a GPU, mostly model loading and generation.
-- `llama3.1:8b` failed to load when free RAM was low (out-of-memory error from Ollama); close other programs or use a smaller model.
-- The model skipped `record_finding` until nudged, which is why the nudge exists.
-- crt.sh frequently times out or returns 5xx; the tool reports it as unavailable rather than guessing.
-- Always compare the summary with the audit log. The log is the evidence; the model's wording is a lead.
-
-## Limitations
-
-- Small local models are far less reliable than frontier models: they may skip tools, over-claim, or loop. Treat output as leads and verify each source.
-- Context is limited, so large pages are truncated before the model sees them.
-- Not a substitute for analyst judgement or attribution work. Use only for lawful research on public information.
+```bash
+pip install pytest
+pytest -q
+```
 
 ## License
 
-MIT
+MIT. Review the licenses and terms of every external source before use.
