@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "osint-agent-free"
 version = "0.1.0"
 description = "Free OSINT agent that runs on a local model via Ollama"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = ["requests>=2.31", "beautifulsoup4>=4.12"]
 
