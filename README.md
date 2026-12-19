@@ -1,58 +1,64 @@
-# OSINT Agent Free
+# OSINT Agent — Free Intelligence Workbench
 
-A free, local OSINT agent for disinformation research. It runs entirely on your own computer with a local model through [Ollama](https://ollama.com): **no API key, no cloud, no cost.**
+A local-first OSINT case-management and collection workbench with optional Supabase-backed cloud persistence.
 
-Give it a task in plain language. It looks up public sources with tools, records each claim in an **evidence ledger** (source URL, confidence, reasoning) and writes a Markdown report. See [`examples/example-report.md`](examples/example-report.md) for a real run.
+## Storage modes
 
-This is the free sibling of the Claude-powered `osint-agent`. It shares the same tool layer but has its own agent loop and no paid dependencies.
+- **Local mode (default):** SQLite at `.data/osint_platform.db`.
+- **Cloud mode:** Supabase PostgreSQL when both `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are configured. The app fails closed if only one is configured; it does not silently fall back to temporary local storage.
+- Existing database function names are retained so the Streamlit workflow can use either backend.
+- Case, evidence and finding records cannot be deleted through the database. Audit rows are append-only. This is a safeguard against accidental deletion, not a substitute for independent backups.
 
-## Tools
+## Supabase setup
 
-| Tool | Source | Purpose |
-|---|---|---|
-| `fetch_page` | Target site | Title, meta tags, text excerpt, outbound links |
-| `wayback_lookup` | Internet Archive | Page history, deleted content |
-| `domain_rdap` | RDAP | Registrar, creation/expiry dates, nameservers |
-| `cert_transparency` | crt.sh | Related hostnames from public certificates (retries once) |
-| `compare_pages` | Two target pages | Copied or coordinated text |
-| `extract_indicators` | Target site | Analytics/ad IDs, social links, on-page contact emails |
-| `record_finding` | Internal | Evidence ledger entry |
+1. Apply `supabase/schema.sql` to the Supabase project (the integration branch migration is also applied to the linked project).
+2. In Streamlit Community Cloud, open **App settings → Secrets** and add:
 
-## Safeguards
+```toml
+SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
+SUPABASE_SECRET_KEY = "YOUR_SERVER_SIDE_SECRET_KEY"
+APP_PASSWORD = "USE_A_LONG_UNIQUE_PASSWORD"
+```
 
-- Public http(s) addresses only; redirects re-validated; response size capped (SSRF guard).
-- Hard step cap and a JSONL audit log of every tool call and output.
-- **Citation check:** a finding is flagged in the report if its source host was never actually retrieved, which catches invented sources.
-- **Ledger nudge:** small models often skip `record_finding`; the agent asks once for the missing findings before accepting the final answer.
-- Observation and inference are kept separate in the prompt; shared IDs are treated as leads, not proof.
+Use the new Supabase **secret key** (server-side) where available. The legacy `service_role` key is accepted as `SUPABASE_SERVICE_ROLE_KEY` for compatibility. Never use a publishable/anon key for this server-side integration and never commit any secret key or password to GitHub.
 
-## Setup (Windows, Mac, Linux)
+3. Redeploy the app. It will show a password screen before connecting to the shared cloud workspace.
+4. Test by creating a clearly labelled test case, adding one evidence item and one finding, changing the case status, then exporting the report and audit JSON.
 
-1. Install Ollama from ollama.com and pull a model that supports tools: `ollama pull llama3.1:8b` (about 5 GB; needs roughly 6 GB of free RAM. On smaller machines try `llama3.2:3b`).
-2. Install: `pip install -e ".[dev]"`
-3. Check the connection: `osint-free --check`
-4. Run: `osint-free "Investigate example.com: what does the page say, who registered the domain, and how old is it?"`
+### Security model
 
-Options: `--model`, `--url`, `--max-steps`. Environment: `OSINT_MODEL`, `OSINT_OLLAMA_URL`, `OSINT_MAX_STEPS`. Output goes to `reports/` (Markdown report) and `logs/` (audit log).
+- Supabase RLS is enabled on every application table.
+- No Data API policies or grants are provided to `anon` or `authenticated`; the app uses a server-side secret key.
+- A shared `APP_PASSWORD` protects the Streamlit interface. It is a single shared workspace password, not individual identity, MFA, or role-based access control.
+- Do not use this shared-password MVP for confidential client investigations, classified data, or sensitive personal information.
+- Keep Supabase backups/PITR enabled where available and export periodic independent backups. A hosted database alone is not an independent backup.
 
-## Tests
+## Existing SQLite data and migration
 
-`pytest -q` runs offline with a scripted fake model, so Ollama is not needed.
+The cloud migration creates the schema only; it does not invent or overwrite case data. To transfer existing SQLite records, first obtain a copy of `.data/osint_platform.db`, back it up, and compare row counts across all four tables. Do not delete or replace the SQLite file. Import cases first, then evidence/findings/audit while preserving IDs and timestamps; verify counts and relationships before switching production traffic to cloud mode.
 
-## Lessons from testing on a laptop CPU
+Streamlit Community Cloud's local filesystem is not a durable database. Keep a verified offline copy of the SQLite file before changing deployments.
 
-- A run takes several minutes without a GPU, mostly model loading and generation.
-- `llama3.1:8b` failed to load when free RAM was low (out-of-memory error from Ollama); close other programs or use a smaller model.
-- The model skipped `record_finding` until nudged, which is why the nudge exists.
-- crt.sh frequently times out or returns 5xx; the tool reports it as unavailable rather than guessing.
-- Always compare the summary with the audit log. The log is the evidence; the model's wording is a lead.
+## Run locally
 
-## Limitations
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-- Small local models are far less reliable than frontier models: they may skip tools, over-claim, or loop. Treat output as leads and verify each source.
-- Context is limited, so large pages are truncated before the model sees them.
-- Not a substitute for analyst judgement or attribution work. Use only for lawful research on public information.
+To use Supabase locally, set the same three variables as environment variables or in your untracked `.streamlit/secrets.toml`.
 
-## License
+## Included functionality
 
-MIT
+- Case management, public webpage collection and domain intelligence.
+- Evidence ledger with source URLs, excerpts, timestamps, hashes and verification states.
+- Analyst findings linked to evidence IDs.
+- Markdown case reports and JSON evidence/audit exports.
+- Append-only audit trail and safeguards against record deletion.
+
+## Operational limitations
+
+This remains an MVP, not a certified or production-hardened intelligence system. It has no individual user accounts, per-user data separation, MFA, immutable external evidence archive, or independent backup automation. Human review remains mandatory; collection metadata and similarity results are not proof of attribution.
