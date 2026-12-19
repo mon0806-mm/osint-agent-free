@@ -1,13 +1,38 @@
 import streamlit as st
-import json, re
+import json, re, os, hmac
 from osint_platform.db import (init_db, create_case, list_cases, get_case, update_case_status,
-    add_evidence, list_evidence, add_finding, list_findings, list_audit, log)
+    add_evidence, list_evidence, add_finding, list_findings, list_audit, log, storage_mode)
 from osint_platform.collectors import (fetch_public_page, domain_rdap, crtsh_lookup,
     wayback_lookup, compare_texts, extract_indicators, CollectionError)
 from osint_platform.reports import build_markdown
 
 st.set_page_config(page_title="OSINT Agent | Intelligence Workbench", page_icon="🛰️",
                    layout="wide", initial_sidebar_state="expanded")
+
+# Cloud mode uses a server-side Supabase secret key. Keep the shared workspace
+# behind a Streamlit secret password; never expose the database key to visitors.
+if storage_mode() == "supabase":
+    app_password = os.environ.get("APP_PASSWORD")
+    if not app_password:
+        try:
+            app_password = st.secrets.get("APP_PASSWORD")
+        except Exception:
+            app_password = None
+    if not app_password:
+        st.error("Cloud storage is configured, but APP_PASSWORD is missing. Add it to Streamlit secrets before using the shared workspace.")
+        st.stop()
+    if not st.session_state.get("osint_authenticated", False):
+        st.title("🛰️ OSINT AGENT")
+        st.caption("Protected investigation workspace")
+        entered = st.text_input("Workspace password", type="password")
+        if st.button("Unlock workspace", type="primary"):
+            if hmac.compare_digest(str(entered), str(app_password)):
+                st.session_state["osint_authenticated"] = True
+                st.rerun()
+            else:
+                st.error("Incorrect password.")
+        st.stop()
+
 init_db()
 
 st.markdown("""
@@ -24,7 +49,7 @@ div[data-testid="stMetric"] {background:#141f35;padding:12px;border-radius:10px;
 st.title("🛰️ OSINT AGENT")
 st.caption("FREE INTELLIGENCE WORKBENCH  ·  Local-first · Evidence-led · Human-verified")
 st.warning("Research only: use public information lawfully. Do not use this platform to target, stalk, dox, identify private individuals, or make unsupported attribution claims.")
-st.warning("Cloud deployment notice: this MVP has no user login or per-user data separation. Anyone who can access the same deployed app may share its case workspace. Do not enter confidential, personal, client, or operationally sensitive investigation data.")
+st.warning("Cloud workspace: access is protected by one shared password, but there are no individual user accounts or per-user permissions. All authorized users share the same cases. Do not store classified, highly sensitive, or legally restricted material here.")
 
 with st.sidebar:
     st.header("Investigation workspace")
@@ -41,8 +66,8 @@ with st.sidebar:
     page = st.radio("Modules", ["Overview","Case management","Web collection","Domain intelligence",
                                 "Evidence ledger","Findings & assessment","Compare sources","Reports & audit"])
     st.divider()
-    st.caption("v2.0 · Local SQLite storage")
-    st.caption("No paid API keys required.")
+    st.caption("v2.1 · " + ("Supabase cloud storage" if storage_mode() == "supabase" else "Local SQLite storage"))
+    st.caption("Cloud data is stored in your Supabase project; local mode stores data in .data/.")
 
 if page == "Case management":
     st.subheader("Create an investigation")
